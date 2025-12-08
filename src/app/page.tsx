@@ -46,6 +46,7 @@ export default function Home() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      queryClient.invalidateQueries({ queryKey: ['archive-tasks'] });
     },
   });
 
@@ -98,6 +99,19 @@ export default function Home() {
         taskId: task.id,
         updates: { isFocus: false }
       });
+    }
+  };
+
+  const handleDelete = (task: Task) => {
+    if (task.id) {
+      updateTaskMutation.mutate({
+        taskId: task.id,
+        updates: { 
+          status: 'completed',
+          completedAt: new Date()
+        }
+      });
+      toast.success('Task archived');
     }
   };
 
@@ -251,6 +265,7 @@ export default function Home() {
                            onToggleComplete={(checked) => handleToggleComplete(task, checked)}
                            onMoveToFocus={() => handleMoveToFocus(task)}
                            onRemoveFromFocus={() => handleRemoveFromFocus(task)}
+                           onDelete={() => handleDelete(task)}
                            onImageAdd={(files) => handleImageAdd(task, files)}
                            onImageClick={() => handleImageClick(task)}
                            lightboxOpen={lightboxOpen && selectedTask?.id === task.id}
@@ -275,6 +290,7 @@ export default function Home() {
                            onToggleComplete={(checked) => handleToggleComplete(task, checked)}
                            onMoveToFocus={() => handleMoveToFocus(task)}
                            onRemoveFromFocus={() => handleRemoveFromFocus(task)}
+                           onDelete={() => handleDelete(task)}
                            onImageAdd={(files) => handleImageAdd(task, files)}
                            onImageClick={() => handleImageClick(task)}
                            lightboxOpen={lightboxOpen && selectedTask?.id === task.id}
