@@ -169,7 +169,39 @@ export async function extractAndSaveLinks(text: string, taskId?: number): Promis
       const urlObj = new URL(normalizedUrl);
       const domain = urlObj.hostname.replace('www.', '');
       
-      // Try to fetch actual page title
+      // FIRST: Check if link already exists for this task
+      const existingForTask = await db.links
+        .where('url').equals(normalizedUrl)
+        .and(link => link.sourceTaskId === taskId)
+        .first();
+      
+      // If it already exists for this task, just update title if we get a better one
+      if (existingForTask) {
+        // Try to fetch actual page title to see if we can improve it
+        const fetchedTitle = await fetchPageTitle(normalizedUrl);
+        
+        // Only update if we got a better title (fetched title is better than generic)
+        if (fetchedTitle && fetchedTitle !== existingForTask.title) {
+          // Check if current title is generic (domain-based)
+          const urlPath = urlObj.pathname.toLowerCase();
+          const isGenericTitle = 
+            existingForTask.title === domain.charAt(0).toUpperCase() + domain.slice(1) ||
+            existingForTask.title === 'Figma File' ||
+            existingForTask.title === 'ClickUp Task' ||
+            existingForTask.title === 'Google Doc' ||
+            existingForTask.title === 'Google Sheet' ||
+            existingForTask.title === 'Notion Page' ||
+            existingForTask.title === 'GitHub';
+          
+          // Update if we have a fetched title and current is generic, or if fetched is different
+          if (isGenericTitle || fetchedTitle !== existingForTask.title) {
+            await db.links.update(existingForTask.id!, { title: fetchedTitle });
+          }
+        }
+        continue; // Skip creating a new entry
+      }
+      
+      // SECOND: Try to fetch actual page title BEFORE creating entry
       let title = await fetchPageTitle(normalizedUrl);
       
       // Fallback to domain-based title if fetch fails
@@ -185,40 +217,38 @@ export async function extractAndSaveLinks(text: string, taskId?: number): Promis
         else title = domain.charAt(0).toUpperCase() + domain.slice(1);
       }
       
-      // Check if link already exists for this task
-      const existing = await db.links
-        .where('url').equals(normalizedUrl)
-        .and(link => link.sourceTaskId === taskId)
-        .first();
-      
-      if (!existing) {
-        // Check if link exists with different task (update title if needed)
-        const existingLink = await db.links.where('url').equals(normalizedUrl).first();
-        if (existingLink) {
-          // Update title if we got a better one
-          if (title && title !== existingLink.title) {
-            await db.links.update(existingLink.id!, { title });
-          }
-          // Add new link entry for this task
-          await db.links.add({
-            url: normalizedUrl,
-            title: existingLink.title, // Use existing title
-            domain,
-            sourceTaskId: taskId,
-            createdAt: new Date()
-          });
-        } else {
-          await db.links.add({
-            url: normalizedUrl,
-            title: title || domain,
-            domain,
-            sourceTaskId: taskId,
-            createdAt: new Date()
-          });
+      // Check if link exists with different task (we'll reuse the title if it's better)
+      const existingLink = await db.links.where('url').equals(normalizedUrl).first();
+      if (existingLink) {
+        // Use the better title (prefer fetched title, then existing title, then fallback)
+        const bestTitle = title && title !== existingLink.title && 
+          (title !== domain.charAt(0).toUpperCase() + domain.slice(1)) 
+          ? title 
+          : existingLink.title;
+        
+        // Update existing link title if we got a better one
+        if (title && title !== existingLink.title && 
+            title !== domain.charAt(0).toUpperCase() + domain.slice(1)) {
+          await db.links.update(existingLink.id!, { title });
         }
-      } else if (title && title !== existing.title) {
-        // Update existing link with better title
-        await db.links.update(existing.id!, { title });
+        
+        // Add new link entry for this task with the best title
+        await db.links.add({
+          url: normalizedUrl,
+          title: bestTitle,
+          domain,
+          sourceTaskId: taskId,
+          createdAt: new Date()
+        });
+      } else {
+        // Create new link entry with the best title we have
+        await db.links.add({
+          url: normalizedUrl,
+          title: title || domain,
+          domain,
+          sourceTaskId: taskId,
+          createdAt: new Date()
+        });
       }
     } catch (e) {
       // Invalid URL, skip

@@ -151,44 +151,43 @@ export function TaskDetailSheet({ task, open, onOpenChange }: TaskDetailSheetPro
   const handleAddLink = async () => {
     if (!newLink.trim() || !task?.id) return;
 
-    let linkText = newLink.trim();
-    
-    // Normalize URL - add https:// if missing
-    if (!linkText.match(/^https?:\/\//i)) {
-      linkText = 'https://' + linkText;
-    }
+    // Normalize URL first (adds https:// if missing, etc.)
+    const normalizedUrl = normalizeUrl(newLink.trim());
     
     // Validate URL
     try {
-      new URL(linkText);
+      new URL(normalizedUrl);
     } catch {
       toast.error('Please enter a valid URL');
       return;
     }
 
-    // Check if link already exists
-    if (localLinks.includes(linkText)) {
+    // Check if link already exists (normalize all existing links for comparison)
+    const normalizedExistingLinks = localLinks.map(link => normalizeUrl(link));
+    if (normalizedExistingLinks.includes(normalizedUrl)) {
       toast.error('This link is already added');
       setNewLink('');
       return;
     }
 
     // Add to local state immediately
-    const updatedLinks = [...localLinks, linkText];
+    const updatedLinks = [...localLinks, normalizedUrl];
     setLocalLinks(updatedLinks);
     
     // Update task with new links array
     updateTaskMutation.mutate({ externalLinks: updatedLinks });
     
-    // Extract and save link to links table (this will fetch the title)
-    await extractAndSaveLinks(linkText, task.id);
+    // Extract and save link to links table (this will fetch the title and avoid duplicates)
+    await extractAndSaveLinks(normalizedUrl, task.id);
     
-    // Refresh link titles after adding
-    db.links.where('url').equals(linkText).first().then(linkRecord => {
-      if (linkRecord) {
-        setLinkTitles(prev => ({ ...prev, [linkText]: linkRecord.title }));
-      }
-    });
+    // Refresh link title from database for immediate display
+    const linkRecord = await db.links
+      .where('url').equals(normalizedUrl)
+      .and(link => link.sourceTaskId === task.id)
+      .first();
+    if (linkRecord) {
+      setLinkTitles(prev => ({ ...prev, [normalizedUrl]: linkRecord.title }));
+    }
     
     setNewLink('');
     queryClient.invalidateQueries({ queryKey: ['links'] });
