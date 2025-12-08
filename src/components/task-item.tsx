@@ -6,7 +6,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 import { differenceInHours, isPast, format } from 'date-fns';
-import { Link as LinkIcon, ArrowRight, Image as ImageIcon, Trash2 } from 'lucide-react';
+import { Link as LinkIcon, ArrowRight, Image as ImageIcon } from 'lucide-react';
 import { useDropzone } from 'react-dropzone';
 import { cn } from '@/lib/utils';
 import { useState, useEffect } from 'react';
@@ -17,7 +17,6 @@ interface TaskItemProps {
   onToggleComplete: (checked: boolean) => void;
   onMoveToFocus: () => void;
   onRemoveFromFocus: () => void;
-  onDelete?: () => void;
   hideCheckbox?: boolean;
   showStrikethrough?: boolean;
   onImageAdd?: (files: File[]) => void;
@@ -31,7 +30,6 @@ export function TaskItem({
   onToggleComplete, 
   onMoveToFocus, 
   onRemoveFromFocus,
-  onDelete,
   hideCheckbox = false,
   showStrikethrough = true,
   onImageAdd,
@@ -40,7 +38,6 @@ export function TaskItem({
 }: TaskItemProps) {
   const [isDragOver, setIsDragOver] = useState(false);
   const [hoverCardOpen, setHoverCardOpen] = useState(false);
-  const [isHovered, setIsHovered] = useState(false);
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     accept: {
@@ -88,13 +85,6 @@ export function TaskItem({
     }
   };
 
-  const handleDeleteClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (onDelete) {
-      onDelete();
-    }
-  };
-
   // Close hover card when lightbox opens
   useEffect(() => {
     if (lightboxOpen) {
@@ -108,10 +98,8 @@ export function TaskItem({
     <div 
       {...getRootProps()}
       onClick={onClick}
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
       className={cn(
-        "flex items-center gap-3 p-2.5 rounded-lg border bg-card text-card-foreground shadow-sm cursor-pointer hover:bg-accent/50 transition-colors relative group",
+        "flex items-center gap-3 p-2.5 rounded-lg border bg-card text-card-foreground shadow-sm cursor-pointer hover:bg-accent/50 transition-colors",
         isOverdue ? "border-red-500 border-2" : "",
         task.isStale ? "opacity-60" : "",
         task.status === 'completed' && !hideCheckbox && "opacity-50",
@@ -249,22 +237,6 @@ export function TaskItem({
             title="Remove from Focus"
           >
             <ArrowRight className="h-3.5 w-3.5 rotate-180" />
-          </Button>
-        )}
-
-        {/* Delete button - appears on hover */}
-        {onDelete && task.status !== 'completed' && (
-          <Button 
-            size="sm" 
-            variant="ghost" 
-            onClick={handleDeleteClick}
-            className={cn(
-              "h-7 w-7 p-0 transition-opacity",
-              isHovered ? "opacity-100" : "opacity-0"
-            )}
-            title="Delete task"
-          >
-            <Trash2 className="h-3.5 w-3.5 text-destructive" />
           </Button>
         )}
       </div>
