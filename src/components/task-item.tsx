@@ -2,11 +2,10 @@
 
 import { Task } from '@/lib/db';
 import { Badge } from '@/components/ui/badge';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 import { differenceInHours, isPast, format } from 'date-fns';
-import { Link as LinkIcon, ArrowRight, Image as ImageIcon } from 'lucide-react';
+import { Link as LinkIcon, ArrowRight, Image as ImageIcon, CheckCircle2, Circle, Clock } from 'lucide-react';
 import { useDropzone } from 'react-dropzone';
 import { cn } from '@/lib/utils';
 import { useState, useEffect } from 'react';
@@ -17,6 +16,7 @@ interface TaskItemProps {
   onToggleComplete: (checked: boolean) => void;
   onMoveToFocus: () => void;
   onRemoveFromFocus: () => void;
+  onEditPomodoros?: () => void;
   hideCheckbox?: boolean;
   showStrikethrough?: boolean;
   onImageAdd?: (files: File[]) => void;
@@ -30,6 +30,7 @@ export function TaskItem({
   onToggleComplete, 
   onMoveToFocus, 
   onRemoveFromFocus,
+  onEditPomodoros,
   hideCheckbox = false,
   showStrikethrough = true,
   onImageAdd,
@@ -94,27 +95,56 @@ export function TaskItem({
 
   const hasImages = task.images && task.images.length > 0;
 
+  const [isChecking, setIsChecking] = useState(false);
+
+  const handleCheckCircleClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (task.status === 'completed') return;
+    
+    setIsChecking(true);
+    // Animate the check, then update after a short delay
+    setTimeout(() => {
+      onToggleComplete(true);
+      setIsChecking(false);
+    }, 300); // Animation duration
+  };
+
+  const hasPomodoros = (task.actualPomodoros ?? 0) > 0 || (task.estimatedPomodoros ?? 0) > 0;
+
   return (
     <div 
       {...getRootProps()}
       onClick={onClick}
       className={cn(
-        "flex items-center gap-3 p-2.5 rounded-lg border bg-card text-card-foreground shadow-sm cursor-pointer hover:bg-accent/50 transition-colors",
+        "flex items-center gap-3 p-2.5 rounded-lg border bg-card text-card-foreground shadow-sm cursor-pointer hover:bg-accent/50 transition-colors relative",
         isOverdue ? "border-red-500 border-2" : "",
         task.isStale ? "opacity-60" : "",
         task.status === 'completed' && !hideCheckbox && "opacity-50",
-        (isDragActive || isDragOver) && "border-blue-500 border-2 bg-blue-50/50"
+        (isDragActive || isDragOver) && "border-blue-500 border-2 bg-blue-50/50",
+        task.isFocus && "border-l-4 border-l-green-500"
       )}
     >
       <input {...getInputProps()} />
-      
+
+      {/* Check Circle - moved back to the left */}
       {!hideCheckbox && (
-        <div onClick={handleCheckboxClick}>
-          <Checkbox 
-            checked={task.status === 'completed'} 
-            onCheckedChange={onToggleComplete}
-            disabled={task.status === 'completed'}
-          />
+        <div 
+          onClick={handleCheckCircleClick} 
+          className="flex-shrink-0 cursor-pointer transition-transform hover:scale-110"
+          title={task.status === 'completed' ? 'Completed' : 'Mark as complete'}
+        >
+          {task.status === 'completed' || isChecking ? (
+            <CheckCircle2 
+              className={cn(
+                "h-5 w-5 text-green-600 transition-all duration-300",
+                isChecking && "scale-110 animate-in zoom-in-95"
+              )} 
+            />
+          ) : (
+            <Circle 
+              className="h-5 w-5 text-muted-foreground transition-colors hover:text-green-600"
+            />
+          )}
         </div>
       )}
 
@@ -166,11 +196,17 @@ export function TaskItem({
             {format(task.dueDate, 'MMM d')}
           </span>
         )}
+
+        {/* Pomodoro Count */}
+        {hasPomodoros && (
+          <span className="text-xs text-muted-foreground whitespace-nowrap">
+            {task.actualPomodoros ?? 0}/{task.estimatedPomodoros ?? 0}
+          </span>
+        )}
       </div>
 
       <div className="flex items-center gap-1.5 flex-shrink-0">
         {isDueSoon && <Badge variant="outline" className="border-orange-500 text-orange-500 text-xs py-0 h-5">Due Soon</Badge>}
-        {task.isFocus && <Badge variant="default" className="bg-green-600 hover:bg-green-700 text-xs py-0 h-5">Focus</Badge>}
         <Badge className={cn("text-xs py-0 h-5", getPriorityBadgeColor(task.priority))}>
           {task.priority}
         </Badge>
@@ -229,15 +265,32 @@ export function TaskItem({
           </Button>
         )}
         {task.isFocus && task.status !== 'completed' && (
-          <Button 
-            size="sm" 
-            variant="ghost" 
-            onClick={(e) => handleButtonClick(e, onRemoveFromFocus)}
-            className="h-7 w-7 p-0"
-            title="Remove from Focus"
-          >
-            <ArrowRight className="h-3.5 w-3.5 rotate-180" />
-          </Button>
+          <>
+            <Button 
+              size="sm" 
+              variant="ghost" 
+              onClick={(e) => {
+                e.stopPropagation();
+                if (onEditPomodoros) {
+                  onEditPomodoros();
+                }
+              }}
+              className="h-7 w-7 p-0"
+              title="Edit Pomodoros"
+              disabled={!onEditPomodoros}
+            >
+              <Clock className="h-3.5 w-3.5" />
+            </Button>
+            <Button 
+              size="sm" 
+              variant="ghost" 
+              onClick={(e) => handleButtonClick(e, onRemoveFromFocus)}
+              className="h-7 w-7 p-0"
+              title="Remove from Focus"
+            >
+              <ArrowRight className="h-3.5 w-3.5 rotate-180" />
+            </Button>
+          </>
         )}
       </div>
     </div>

@@ -42,19 +42,76 @@ export function SidebarAgent({ onClose }: SidebarAgentProps) {
         .filter(t => t.isFocus && t.status === 'todo')
         .toArray();
 
+      // Helper function to group tasks by category
+      const groupByCategory = (tasks: typeof completedTasks) => {
+        const grouped: Record<string, typeof completedTasks> = {};
+        const uncategorized: typeof completedTasks = [];
+        
+        tasks.forEach(task => {
+          if (task.category) {
+            if (!grouped[task.category]) {
+              grouped[task.category] = [];
+            }
+            grouped[task.category].push(task);
+          } else {
+            uncategorized.push(task);
+          }
+        });
+        
+        return { grouped, uncategorized };
+      };
+
       let markdown = `# Weekly Update\n\n`;
       
+      // Completed tasks grouped by category
       markdown += `## ✅ Completed (Last 7 Days)\n`;
-      if (completedTasks.length === 0) markdown += `_No tasks completed._\n`;
-      completedTasks.forEach(t => {
-        markdown += `- ${t.title}\n`;
-      });
+      if (completedTasks.length === 0) {
+        markdown += `_No tasks completed._\n`;
+      } else {
+        const { grouped, uncategorized } = groupByCategory(completedTasks);
+        
+        // List categories
+        const categories = Object.keys(grouped).sort();
+        categories.forEach(category => {
+          markdown += `\n### ${category}\n`;
+          grouped[category].forEach(t => {
+            markdown += `- ${t.title}\n`;
+          });
+        });
+        
+        // Uncategorized tasks
+        if (uncategorized.length > 0) {
+          markdown += `\n### More\n`;
+          uncategorized.forEach(t => {
+            markdown += `- ${t.title}\n`;
+          });
+        }
+      }
 
+      // Focus tasks grouped by category
       markdown += `\n## 🎯 Current Focus\n`;
-      if (focusTasks.length === 0) markdown += `_No focus tasks._\n`;
-      focusTasks.forEach(t => {
-        markdown += `- ${t.title}\n`;
-      });
+      if (focusTasks.length === 0) {
+        markdown += `_No focus tasks._\n`;
+      } else {
+        const { grouped, uncategorized } = groupByCategory(focusTasks);
+        
+        // List categories
+        const categories = Object.keys(grouped).sort();
+        categories.forEach(category => {
+          markdown += `\n### ${category}\n`;
+          grouped[category].forEach(t => {
+            markdown += `- ${t.title}\n`;
+          });
+        });
+        
+        // Uncategorized tasks
+        if (uncategorized.length > 0) {
+          markdown += `\n### More\n`;
+          uncategorized.forEach(t => {
+            markdown += `- ${t.title}\n`;
+          });
+        }
+      }
 
       setReport(markdown);
     } finally {

@@ -7,27 +7,32 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { db, getTodayState, DailyState, extractAndSaveLinks } from '@/lib/db';
 import { Sparkles } from 'lucide-react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import * as chrono from 'chrono-node';
 import { addDays } from 'date-fns';
 
 export function DailyStartupWidget() {
-  const [dailyState, setDailyState] = useState<DailyState | null>(null);
   const [bigRockInput, setBigRockInput] = useState('');
   const [isEditingBigRock, setIsEditingBigRock] = useState(false);
   const [meetingsInput, setMeetingsInput] = useState('');
   const [isEditingMeetings, setIsEditingMeetings] = useState(false);
   const queryClient = useQueryClient();
 
-  useEffect(() => {
-    loadDailyState();
-  }, []);
+  // Use React Query to manage daily state
+  const { data: dailyState, isLoading } = useQuery({
+    queryKey: ['daily-state'],
+    queryFn: async () => {
+      return await getTodayState();
+    },
+    staleTime: 1000 * 60 * 5, // Consider data fresh for 5 minutes
+  });
 
-  const loadDailyState = async () => {
-    const state = await getTodayState();
-    setDailyState(state);
-    setBigRockInput(state.bigRock);
-  };
+  // Sync bigRockInput with dailyState when it loads
+  useEffect(() => {
+    if (dailyState) {
+      setBigRockInput(dailyState.bigRock);
+    }
+  }, [dailyState]);
 
   const createPrepTasksMutation = useMutation({
     mutationFn: async (meetingsText: string) => {
@@ -73,23 +78,48 @@ export function DailyStartupWidget() {
     },
   });
 
-  const toggleChecklistItem = async (itemId: string) => {
-    if (!dailyState || !dailyState.id) return;
+  const toggleChecklistItemMutation = useMutation({
+    mutationFn: async ({ itemId }: { itemId: string }) => {
+      if (!dailyState || !dailyState.id) return;
+      
+      const updatedChecklist = dailyState.checklist.map(item =>
+        item.id === itemId ? { ...item, completed: !item.completed } : item
+      );
 
-    const updatedChecklist = dailyState.checklist.map(item =>
-      item.id === itemId ? { ...item, completed: !item.completed } : item
-    );
+      await db.dailyStates.update(dailyState.id, { checklist: updatedChecklist });
+      return updatedChecklist;
+    },
+    onSuccess: (updatedChecklist) => {
+      // Optimistically update the cache
+      queryClient.setQueryData(['daily-state'], (old: DailyState | undefined) => {
+        if (!old) return old;
+        return { ...old, checklist: updatedChecklist };
+      });
+    },
+  });
 
-    await db.dailyStates.update(dailyState.id, { checklist: updatedChecklist });
-    setDailyState({ ...dailyState, checklist: updatedChecklist });
+  const toggleChecklistItem = (itemId: string) => {
+    toggleChecklistItemMutation.mutate({ itemId });
   };
 
-  const saveBigRock = async () => {
-    if (!dailyState || !dailyState.id) return;
+  const saveBigRockMutation = useMutation({
+    mutationFn: async () => {
+      if (!dailyState || !dailyState.id) return;
+      await db.dailyStates.update(dailyState.id, { bigRock: bigRockInput });
+      return bigRockInput;
+    },
+    onSuccess: (savedBigRock) => {
+      // Optimistically update the cache
+      queryClient.setQueryData(['daily-state'], (old: DailyState | undefined) => {
+        if (!old) return old;
+        return { ...old, bigRock: savedBigRock };
+      });
+      setIsEditingBigRock(false);
+    },
+  });
 
-    await db.dailyStates.update(dailyState.id, { bigRock: bigRockInput });
-    setDailyState({ ...dailyState, bigRock: bigRockInput });
-    setIsEditingBigRock(false);
+  const saveBigRock = () => {
+    saveBigRockMutation.mutate();
   };
 
   const handleCreatePrepTasks = () => {
@@ -98,7 +128,13 @@ export function DailyStartupWidget() {
     }
   };
 
-  if (!dailyState) return null;
+  if (isLoading || !dailyState) {
+    return (
+      <div className="space-y-2">
+        <div className="h-9 bg-muted animate-pulse rounded" />
+      </div>
+    );
+  }
 
   const allChecked = dailyState.checklist.every(item => item.completed);
 

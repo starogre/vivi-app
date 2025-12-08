@@ -32,6 +32,10 @@ export interface Task {
   description?: string;
   images?: TaskImage[];
   subTasks?: SubTask[];
+  order?: number; // For manual drag-and-drop ordering
+  category?: string; // Optional category/group name
+  actualPomodoros?: number; // Actual pomodoros completed
+  estimatedPomodoros?: number; // Estimated pomodoros needed
 }
 
 export interface Link {
@@ -120,6 +124,51 @@ export class MySubClassedDexie extends Dexie {
           task.externalLinks = [task.externalLink];
         } else if (!task.externalLinks) {
           task.externalLinks = [];
+        }
+      });
+    });
+
+    // Version 6: Add order field for drag-and-drop reordering
+    this.version(6).stores({
+      tasks: '++id, title, status, priority, dueDate, externalLink, createdAt, completedAt, isFocus, isStale, order',
+      links: '++id, url, domain, sourceTaskId, createdAt',
+      dailyStates: '++id, date'
+    }).upgrade(tx => {
+      return tx.table('tasks').toCollection().modify((task, index) => {
+        // Initialize order based on current index (maintains current order)
+        if (task.order === undefined) {
+          task.order = index;
+        }
+      });
+    });
+
+    // Version 7: Add category field for grouping tasks
+    this.version(7).stores({
+      tasks: '++id, title, status, priority, dueDate, externalLink, createdAt, completedAt, isFocus, isStale, order, category',
+      links: '++id, url, domain, sourceTaskId, createdAt',
+      dailyStates: '++id, date'
+    }).upgrade(tx => {
+      return tx.table('tasks').toCollection().modify(task => {
+        // Initialize category as undefined (optional field)
+        if (task.category === undefined) {
+          task.category = undefined;
+        }
+      });
+    });
+
+    // Version 8: Add pomodoro fields
+    this.version(8).stores({
+      tasks: '++id, title, status, priority, dueDate, externalLink, createdAt, completedAt, isFocus, isStale, order, category',
+      links: '++id, url, domain, sourceTaskId, createdAt',
+      dailyStates: '++id, date'
+    }).upgrade(tx => {
+      return tx.table('tasks').toCollection().modify(task => {
+        // Initialize pomodoro fields
+        if (task.actualPomodoros === undefined) {
+          task.actualPomodoros = 0;
+        }
+        if (task.estimatedPomodoros === undefined) {
+          task.estimatedPomodoros = 0;
         }
       });
     });

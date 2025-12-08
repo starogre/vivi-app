@@ -37,6 +37,15 @@ export function CommandLine() {
     mutationFn: async (text: string) => {
       const parsed = parseTaskInput(text);
       
+      // Get the current max order value for tasks with the same status
+      const existingTasks = await db.tasks
+        .where('status')
+        .equals(parsed.status || 'todo')
+        .toArray();
+      const maxOrder = existingTasks.length > 0 
+        ? Math.max(...existingTasks.map(t => t.order ?? 0))
+        : -1;
+
       // Add task to database
       const taskId = await db.tasks.add({
         ...parsed,
@@ -45,6 +54,8 @@ export function CommandLine() {
         createdAt: new Date(),
         isFocus: false,
         externalLinks: parsed.externalLinks || (parsed.externalLink ? [parsed.externalLink] : []),
+        order: maxOrder + 1,
+        category: parsed.category,
       });
       
       // Extract and save any URLs found in the text

@@ -21,6 +21,8 @@ import { extractAndSaveLinks } from '@/lib/db';
 import { normalizeUrl, shortenUrl, getLinkTypeLabel } from '@/lib/linkUtils';
 import { toast } from 'sonner';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useQuery } from '@tanstack/react-query';
 
 interface TaskDetailSheetProps {
   task: Task | null;
@@ -40,17 +42,36 @@ export function TaskDetailSheet({ task, open, onOpenChange }: TaskDetailSheetPro
   const [lightboxIndex, setLightboxIndex] = useState(0);
   const [localImages, setLocalImages] = useState<TaskImage[]>(task?.images || []);
   const [deletedImage, setDeletedImage] = useState<{ image: TaskImage; index: number } | null>(null);
+  const [category, setCategory] = useState<string>(task?.category || '');
+  const [newCategoryInput, setNewCategoryInput] = useState('');
+  const [isAddingNewCategory, setIsAddingNewCategory] = useState(false);
+
+  // Get all existing categories from tasks
+  const { data: allCategories } = useQuery({
+    queryKey: ['task-categories'],
+    queryFn: async () => {
+      const tasks = await db.tasks.toArray();
+      const categories = new Set<string>();
+      tasks.forEach(t => {
+        if (t.category) categories.add(t.category);
+      });
+      return Array.from(categories).sort();
+    },
+  });
 
   useEffect(() => {
     if (task) {
       setDescription(task.description || '');
       setTaskTitle(task.title || '');
       setLocalImages(task.images || []);
+      setCategory(task.category || '');
       // Support both old externalLink and new externalLinks
       const links = task.externalLinks || (task.externalLink ? [task.externalLink] : []);
       setLocalLinks(links);
       setIsEditingTitle(false);
       setNewLink('');
+      setIsAddingNewCategory(false);
+      setNewCategoryInput('');
       
       // Fetch link titles from links table
       if (links.length > 0) {
@@ -361,6 +382,117 @@ export function TaskDetailSheet({ task, open, onOpenChange }: TaskDetailSheetPro
                   >
                     <X className="h-3.5 w-3.5" />
                   </Button>
+                )}
+              </div>
+            </div>
+
+            <Separator />
+
+            {/* Category - Compact */}
+            <div>
+              <h3 className="font-semibold text-sm mb-1.5">Category</h3>
+              <div className="flex items-center gap-2">
+                {isAddingNewCategory ? (
+                  <div className="flex items-center gap-2 flex-1">
+                    <Input
+                      value={newCategoryInput}
+                      onChange={(e) => setNewCategoryInput(e.target.value)}
+                      placeholder="Category name..."
+                      className="flex-1 h-8 text-sm"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && newCategoryInput.trim()) {
+                          const newCat = newCategoryInput.trim();
+                          setCategory(newCat);
+                          updateTaskMutation.mutate({ category: newCat });
+                          setIsAddingNewCategory(false);
+                          setNewCategoryInput('');
+                          queryClient.invalidateQueries({ queryKey: ['task-categories'] });
+                        } else if (e.key === 'Escape') {
+                          setIsAddingNewCategory(false);
+                          setNewCategoryInput('');
+                        }
+                      }}
+                      autoFocus
+                    />
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        if (newCategoryInput.trim()) {
+                          const newCat = newCategoryInput.trim();
+                          setCategory(newCat);
+                          updateTaskMutation.mutate({ category: newCat });
+                          setIsAddingNewCategory(false);
+                          setNewCategoryInput('');
+                          queryClient.invalidateQueries({ queryKey: ['task-categories'] });
+                        }
+                      }}
+                      className="h-8"
+                    >
+                      Add
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setIsAddingNewCategory(false);
+                        setNewCategoryInput('');
+                      }}
+                      className="h-8"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                ) : (
+                  <>
+                    <Select
+                      value={category || 'none'}
+                      onValueChange={(value) => {
+                        if (value === 'none') {
+                          setCategory('');
+                          updateTaskMutation.mutate({ category: undefined });
+                        } else if (value === 'new') {
+                          setIsAddingNewCategory(true);
+                        } else {
+                          setCategory(value);
+                          updateTaskMutation.mutate({ category: value });
+                        }
+                        queryClient.invalidateQueries({ queryKey: ['task-categories'] });
+                      }}
+                    >
+                      <SelectTrigger className="h-8 w-full sm:w-[200px]">
+                        <SelectValue placeholder="No category" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">No category</SelectItem>
+                        {allCategories && allCategories.length > 0 && (
+                          <>
+                            {allCategories.map((cat) => (
+                              <SelectItem key={cat} value={cat}>
+                                {cat}
+                              </SelectItem>
+                            ))}
+                          </>
+                        )}
+                        <SelectItem value="new">+ Create new category</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    {category && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8"
+                        onClick={() => {
+                          setCategory('');
+                          updateTaskMutation.mutate({ category: undefined });
+                          queryClient.invalidateQueries({ queryKey: ['task-categories'] });
+                        }}
+                        title="Remove category"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                  </>
                 )}
               </div>
             </div>

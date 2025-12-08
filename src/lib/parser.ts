@@ -10,6 +10,7 @@ interface ParsedTask {
   externalLinks?: string[]; // Array of URLs
   status?: TaskStatus;
   completedAt?: Date;
+  category?: string;
 }
 
 export function parseTaskInput(input: string): ParsedTask {
@@ -19,6 +20,7 @@ export function parseTaskInput(input: string): ParsedTask {
   let externalLink: string | undefined;
   let status: TaskStatus = 'todo';
   let completedAt: Date | undefined;
+  let category: string | undefined;
 
   // 0. Check for /did command
   if (text.trim().startsWith('/did ')) {
@@ -70,7 +72,19 @@ export function parseTaskInput(input: string): ParsedTask {
     }
   }
 
-  // 2. Extract Priority with Shortcuts
+  // 2. Extract Category ([category] or @category syntax)
+  const bracketCategoryMatch = text.match(/\[([^\]]+)\]/);
+  const atCategoryMatch = text.match(/@(\w+)/i);
+  
+  if (bracketCategoryMatch) {
+    category = bracketCategoryMatch[1].trim();
+    text = text.replace(/\[([^\]]+)\]/g, '').trim(); // Remove all bracket categories
+  } else if (atCategoryMatch) {
+    category = atCategoryMatch[1];
+    text = text.replace(/@\w+/i, '').trim();
+  }
+
+  // 3. Extract Priority with Shortcuts
   const lowerText = text.toLowerCase();
 
   if (/#(high|urgent|h)\b/i.test(lowerText)) {
@@ -87,7 +101,7 @@ export function parseTaskInput(input: string): ParsedTask {
     text = text.replace(/#(info|i)\b/gi, '');
   }
 
-  // 3. Extract Date using Chrono (Natural Language Processing)
+  // 4. Extract Date using Chrono (Natural Language Processing)
   const parsedDate = chrono.parse(text, new Date(), { forwardDate: true });
   
   if (parsedDate.length > 0) {
@@ -113,6 +127,7 @@ export function parseTaskInput(input: string): ParsedTask {
     externalLink, // Keep for backward compatibility
     externalLinks, // Array of all URLs found
     status,
-    completedAt
+    completedAt,
+    category
   };
 }
